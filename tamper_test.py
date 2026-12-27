@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""19/19 adversarial tamper suite for PC-1233 verifier and manifest.
+"""20/20 adversarial tamper suite for PC-1233 verifier and manifest.
 
 Each test mutates a single certificate, physical passivity/stability assumption,
 or manifest digest and asserts BOTH failure AND an exact expected error substring.
@@ -171,7 +171,28 @@ def main() -> None:
         V.check_bourret_ward(Bmat, rhoT, rhoL, hats, GamT, GamL)
     expect_err("19_bourret_ward_violation", t19, "Bourret Ward identity violated")
 
-    print("TAMPER_TESTS_REJECTED=19/19")
+    # 20. Erroneous Sigma_L' - Sigma_T' projector term in J2^delta / J3^delta must be rejected by independent FD check
+    def t20():
+        import math
+        k2 = 1.3 + 0.0j
+        p, th, h = 1.2, 0.7, 1e-6
+        def sig_nl(pm: float):
+            sT = (0.25 - 0.18j) * math.exp(-0.12 * pm * pm) + (0.07 - 0.05j) * pm * pm / (1.0 + pm * pm)
+            sL = (0.25 - 0.18j) * math.exp(-0.12 * pm * pm) + (0.19 - 0.14j) * pm * pm / (1.0 + 0.7 * pm * pm)
+            return (sT, sL)
+        sT, sL = sig_nl(p)
+        sTp, sLp = sig_nl(p + 0.5 * h)
+        sTm, sLm = sig_nl(p - 0.5 * h)
+        dsT, dsL = (sTp - sTm) / h, (sLp - sLm) / h
+        GT = 1.0 / (k2 - p * p - sT)
+        GL = 1.0 / (k2 - sL)
+        In = float((GL * GL.conjugate() * 0 + GL * GT.conjugate()).imag)
+        j2_bug = (2.0 * GL.imag * GT.imag * (dsL.real - dsT.real) + (GL * GT).imag * (dsL.imag - dsT.imag)) / (p * p)
+        j3_bug = In * (dsL.real - dsT.real) / (p * p)
+        V.check_J_delta_projector(p, th, k2, sig_nl, j2_bug, j3_bug)
+    expect_err("20_J_delta_derivative_bug", t20, "J2^delta/J3^delta projector mismatch")
+
+    print("TAMPER_TESTS_REJECTED=20/20")
 
 
 if __name__ == "__main__":

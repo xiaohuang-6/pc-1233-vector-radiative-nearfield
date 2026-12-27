@@ -394,6 +394,98 @@ def check_baxter_contact_weight(f: float, tau: float, weight_over_D: float) -> f
     return exact_w
 
 
+def eval_J_src_fd_check(p: float, th: float, k2: complex,
+                        sig_fn, h: float = 1e-6) -> dict[str, Any]:
+    """Independently compute J^D and J^{delta G}+J^{delta Sigma} via central
+    finite differences of G(p +- h*q/2) and Sigma(p +- h*q/2), and compare
+    against the exact orthogonal 4D formulas (using Sigma_L - Sigma_T, NOT
+    Sigma_L' - Sigma_T', in J2^delta and J3^delta).
+    """
+    ct, st = math.cos(th), math.sin(th)
+    ph = np.array([st, 0.0, ct])
+    pvec = p * ph
+    qh = np.array([0.0, 0.0, 1.0])
+    Qp = np.outer(ph, ph)
+    Pp = np.eye(3) - Qp
+    sT, sL = sig_fn(p)
+    # Scalar radial derivatives via independent central FD on |p|
+    sTp_p, sLp_p = sig_fn(p + 0.5 * h)
+    sTp_m, sLp_m = sig_fn(p - 0.5 * h)
+    dsT = (sTp_p - sTp_m) / h
+    dsL = (sLp_p - sLp_m) / h
+
+    def _sig_mat(pv: np.ndarray) -> np.ndarray:
+        pm = float(np.linalg.norm(pv))
+        u = pv / pm
+        Q = np.outer(u, u)
+        P = np.eye(3) - Q
+        a, b = sig_fn(pm)
+        return a * P + b * Q
+
+    def _g_mat(pv: np.ndarray) -> np.ndarray:
+        pm = float(np.linalg.norm(pv))
+        u = pv / pm
+        Q = np.outer(u, u)
+        P = np.eye(3) - Q
+        a, b = sig_fn(pm)
+        return (1.0 / (k2 - pm * pm - a)) * P + (1.0 / (k2 - b)) * Q
+
+    GT = 1.0 / (k2 - p * p - sT)
+    GL = 1.0 / (k2 - sL)
+    Gm = GT * Pp + GL * Qp
+
+    dG_fd = (_g_mat(pvec + 0.5 * h * qh) - _g_mat(pvec - 0.5 * h * qh)) / h
+    dSig_fd = (_sig_mat(pvec + 0.5 * h * qh) - _sig_mat(pvec - 0.5 * h * qh)) / h
+    dReG_fd = 0.5 * (dG_fd + dG_fd.conj().T)
+    dReSig_fd = 0.5 * (dSig_fd + dSig_fd.conj().T)
+
+    Lmat = p * (2.0 * ct * np.eye(3) - np.outer(ph, qh) - np.outer(qh, ph))
+    J_src_fd = Gm @ Lmat @ Gm.conj().T - dReG_fd + Gm @ dReSig_fd @ Gm.conj().T
+    Jtot_fd = Gm @ dReSig_fd @ Gm.conj().T - 0.5 * (Gm @ dSig_fd @ Gm + Gm.conj().T @ dSig_fd.conj().T @ Gm.conj().T)
+
+    c0 = p * ct * Pp
+    c1 = p * ct * Qp
+    c2 = p * (np.outer(ph, qh) + np.outer(qh, ph) - 2.0 * ct * Qp)
+    c3 = 1j * p * (np.outer(ph, qh) - np.outer(qh, ph))
+    bs = [c0, c1, c2, c3]
+    nms = [2.0 * p * p * ct * ct, p * p * ct * ct, 2.0 * p * p * st * st, 2.0 * p * p * st * st]
+
+    In = float((GL * np.conj(GT)).imag)
+    JD_ex = np.array([4.0 * GT.imag ** 2, 0.0, -2.0 * GL.imag * GT.imag, -In])
+    Jd_ex = np.array([
+        2.0 * GT.imag * (GT * dsT).imag / p,
+        2.0 * GL.imag * (GL * dsL).imag / p,
+        (2.0 * GL.imag * GT.imag * (sL.real - sT.real) + (GL * GT).imag * (sL.imag - sT.imag)) / (p * p),
+        In * (sL.real - sT.real) / (p * p),
+    ])
+    Jtot_proj = np.array([np.trace(b.conj().T @ Jtot_fd).real / nm for b, nm in zip(bs, nms)])
+    Jsrc_proj = np.array([np.trace(b.conj().T @ J_src_fd).real / nm for b, nm in zip(bs, nms)])
+    return {
+        "Jd_fd": Jtot_proj,
+        "Jd_ex": Jd_ex,
+        "Jsrc_fd": Jsrc_proj,
+        "Jsrc_ex": JD_ex + Jd_ex,
+        "err_d": float(np.max(np.abs(Jtot_proj - Jd_ex))),
+        "err_src": float(np.max(np.abs(Jsrc_proj - (JD_ex + Jd_ex)))),
+        "err_fd_d_vec": np.abs(Jtot_proj - Jd_ex),
+        "err_fd_src_vec": np.abs(Jsrc_proj - (JD_ex + Jd_ex)),
+    }
+
+
+def check_J_delta_projector(p: float, th: float, k2: complex, sig_fn,
+                            j2_candidate: float, j3_candidate: float) -> None:
+    """Reject erroneous J2^delta / J3^delta projector terms (e.g., Sigma_L' - Sigma_T'
+    instead of Sigma_L - Sigma_T) against the independent finite-difference derivative."""
+    res = eval_J_src_fd_check(p, th, k2, sig_fn)
+    err2 = abs(j2_candidate - float(res["Jd_fd"][2]))
+    err3 = abs(j3_candidate - float(res["Jd_fd"][3]))
+    if max(err2, err3) > 1e-6:
+        raise ValueError(
+            f"J2^delta/J3^delta projector mismatch against FD derivative "
+            f"(err2={err2:.3e}, err3={err3:.3e}): requires Sigma_L - Sigma_T, not Sigma_L' - Sigma_T'"
+        )
+
+
 def check_bourret_ward(Bmat: np.ndarray, rhoT: np.ndarray, rhoL: np.ndarray,
                        hats: np.ndarray, GamT: np.ndarray, GamL: np.ndarray) -> float:
     """Verify the exact self-consistent Bourret (SCB) Ward identity linking
@@ -600,16 +692,24 @@ def run_verification(certs: dict[str, Any], check_manifest: bool = True) -> dict
         if sp.expand((t1 + t2) / 2 - kn_rhs) != 0:
             raise ValueError(f"Exact Poynting flux derivation mismatch at component {n_idx}")
 
-    # 3. Exact J^D, D_G(p), J^{delta G}+J^{delta Sigma}, O(q) TL projector-rotation, and 4x4 M(mu)
+    # 3. Exact J^D, D_G(p), J^{delta G}+J^{delta Sigma} (INDEPENDENT central finite difference on G and Sigma!),
+    #    O(q) TL projector-rotation (LHS and RHS), and 4x4 M(mu)
     rng_bse = np.random.default_rng(123399)
     max_bse_alg_err = 0.0
+    max_bse_fd_err = 0.0
+    k2_fd = 1.3 + 0.0j
+    def _sig_nonlocal(pm: float) -> tuple[complex, complex]:
+        # Smooth generic nonlocal self-energies with Sigma_L(p) != Sigma_T(p) and nonzero p-derivatives,
+        # also satisfying isotropy Sigma_L(0) = Sigma_T(0) = (0.25 - 0.18j) so (Sigma_L-Sigma_T)/p^2 is finite at p->0!
+        sT = (0.25 - 0.18j) * math.exp(-0.12 * pm * pm) + (0.07 - 0.05j) * pm * pm / (1.0 + pm * pm)
+        sL = (0.25 - 0.18j) * math.exp(-0.12 * pm * pm) + (0.19 - 0.14j) * pm * pm / (1.0 + 0.7 * pm * pm)
+        return (sT, sL)
+
     for _ in range(12):
         GT_v = rng_bse.normal() + 1j * rng_bse.normal()
         GL_v = rng_bse.normal() + 1j * rng_bse.normal()
-        dST_v = rng_bse.normal() + 1j * rng_bse.normal()
-        dSL_v = rng_bse.normal() + 1j * rng_bse.normal()
-        pv_n = float(rng_bse.uniform(0.5, 3.0))
-        th_n = float(rng_bse.uniform(0.2, 1.3))
+        pv_n = float(rng_bse.uniform(0.6, 2.8))
+        th_n = float(rng_bse.uniform(0.25, 1.3))
         ct_n, st_n = math.cos(th_n), math.sin(th_n)
         ph_n = np.array([st_n, 0.0, ct_n])
         qh_n = np.array([0.0, 0.0, 1.0])
@@ -641,33 +741,51 @@ def run_verification(certs: dict[str, Any], check_manifest: bool = True) -> dict
             res_b = Gn @ bs_n[jb] @ Gn.conj().T
             col = [np.trace(b.conj().T @ res_b).real / nm for b, nm in zip(bs_n, nms_n)]
             max_bse_alg_err = max(max_bse_alg_err, float(np.max(np.abs(np.array(col) - DG_exact[:, jb]))))
-        # J^{delta G} + J^{delta Sigma}
-        dSign = dST_v * ct_n * Pn + dSL_v * ct_n * Qn + ((dSL_v - dST_v) / pv_n) * (c2n / pv_n)
-        dSign_re = 0.5 * (dSign + dSign.conj().T)
-        Jtot_n = Gn @ dSign_re @ Gn.conj().T - 0.5 * (Gn @ dSign @ Gn + Gn.conj().T @ dSign.conj().T @ Gn.conj().T)
-        Jtot_proj = [np.trace(b.conj().T @ Jtot_n).real / nm for b, nm in zip(bs_n, nms_n)]
-        Jtot_exact = [
-            2.0 * GT_v.imag * (GT_v * dST_v).imag / pv_n,
-            2.0 * GL_v.imag * (GL_v * dSL_v).imag / pv_n,
-            (2.0 * GL_v.imag * GT_v.imag * (dSL_v.real - dST_v.real) + (GL_v * GT_v).imag * (dSL_v.imag - dST_v.imag)) / (pv_n**2),
-            In * (dSL_v.real - dST_v.real) / (pv_n**2),
-        ]
-        max_bse_alg_err = max(max_bse_alg_err, float(np.max(np.abs(np.array(Jtot_proj) - np.array(Jtot_exact)))))
+        # Independent finite-difference check of J^{delta G} + J^{delta Sigma} and TOTAL J^src
+        # directly from G(p +- h*q/2) and Sigma(p +- h*q/2)!
+        fd_res = eval_J_src_fd_check(pv_n, th_n, k2_fd, _sig_nonlocal, h=1e-6)
+        max_bse_fd_err = max(max_bse_fd_err, fd_res["err_d"], fd_res["err_src"])
     if max_bse_alg_err > 1e-12:
         raise ValueError(f"4-block BSE orthogonal basis algebra mismatch: {max_bse_alg_err}")
+    if max_bse_fd_err > 1e-6:
+        raise ValueError(f"Independent FD check of J^src / J^delta failed: {max_bse_fd_err}")
+    # Verify (Sigma_L - Sigma_T)/p^2 remains finite at p->0 by isotropy
+    sT0, sL0 = _sig_nonlocal(1e-4)
+    if abs((sL0 - sT0) / (1e-4 ** 2)) > 1.0:
+        raise ValueError("Isotropy limit (Sigma_L - Sigma_T)/p^2 diverged at p->0")
+    # Also verify exact J2^delta / J3^delta match FD at reference point
+    fd_ref = eval_J_src_fd_check(1.2, 0.7, k2_fd, _sig_nonlocal, h=1e-6)
+    check_J_delta_projector(1.2, 0.7, k2_fd, _sig_nonlocal, float(fd_ref["Jd_ex"][2]), float(fd_ref["Jd_ex"][3]))
 
-    # Exact O(q) projector-rotation TL-coupling term matches bare Poynting -i p qx Re(u)
+    # Exact O(q) projector-rotation TL-coupling terms: BOTH LHS (D_{T<-TL}, D_{L<-TL}) and RHS (G_T^rot, G_L^rot)
     gTr_s, gTi_s, gLr_s, gLi_s, ur_s, ui_s, qx_o = sp.symbols("gTr gTi gLr gLi ur ui qx_o", real=True)
+    GTr_s, GTi_s, GLr_s, GLi_s, sr_s, si_s = sp.symbols("GTr GTi GLr GLi sr si", real=True)
     p_o = sp.symbols("p_o", positive=True)
     dQ_o = sp.Matrix([[0, 0, qx_o / (2 * p_o)], [0, 0, 0], [qx_o / (2 * p_o), 0, 0]])
     dGinv_o = ((gLr_s + sp.I * gLi_s) - (gTr_s + sp.I * gTi_s)) * dQ_o
     L_tl_o = sp.Matrix([[0, 0, ur_s + sp.I * ui_s], [0, 0, 0], [ur_s - sp.I * ui_s, 0, 0]])
     K_rot = (dGinv_o * L_tl_o + L_tl_o * dGinv_o.H).applyfunc(lambda e: sp.expand(e / (2 * sp.I)))
-    rot_sum = sp.simplify(K_rot[0, 0] + K_rot[1, 1] + K_rot[2, 2])
+    D_TT_rot = sp.simplify(K_rot[0, 0] + K_rot[1, 1])
+    D_LL_rot = sp.simplify(K_rot[2, 2])
+    if sp.simplify(D_TT_rot - (sp.I * qx_o / (2 * p_o)) * ((gTr_s - gLr_s) * ur_s + (gTi_s - gLi_s) * ui_s)) != 0:
+        raise ValueError(f"O(q) LHS D_T<-TL mismatch: {D_TT_rot}")
+    if sp.simplify(D_LL_rot - (sp.I * qx_o / (2 * p_o)) * ((gTr_s - gLr_s) * ur_s - (gTi_s - gLi_s) * ui_s)) != 0:
+        raise ValueError(f"O(q) LHS D_L<-TL mismatch: {D_LL_rot}")
+    rot_sum = sp.simplify(D_TT_rot + D_LL_rot)
     if sp.simplify(rot_sum - (-sp.I * qx_o * ur_s * (gLr_s - gTr_s) / p_o)) != 0:
         raise ValueError(f"O(q) TL projector-rotation sum mismatch: {rot_sum}")
     if sp.simplify(rot_sum.subs({gLr_s: p_o**2, gTr_s: 0}) + sp.I * p_o * qx_o * ur_s) != 0:
         raise ValueError("Bare O(q) TL projector-rotation Poynting limit mismatch")
+    # RHS projector rotation moved to LHS: G_alpha^{rot} = -RHS_rot
+    dG_o = ((GLr_s + sp.I * GLi_s) - (GTr_s + sp.I * GTi_s)) * dQ_o
+    S_tl_o = sp.Matrix([[0, 0, sr_s + sp.I * si_s], [0, 0, 0], [sr_s - sp.I * si_s, 0, 0]])
+    G_rot_lhs = (S_tl_o * dG_o.H + dG_o * S_tl_o).applyfunc(lambda e: sp.expand(e / (2 * sp.I)))
+    G_TT_rot = sp.simplify(G_rot_lhs[0, 0] + G_rot_lhs[1, 1])
+    G_LL_rot = sp.simplify(G_rot_lhs[2, 2])
+    if sp.simplify(G_TT_rot + (sp.I * qx_o / (2 * p_o)) * ((GLr_s - GTr_s) * sr_s + (GLi_s - GTi_s) * si_s)) != 0:
+        raise ValueError(f"O(q) RHS G_T^rot mismatch: {G_TT_rot}")
+    if sp.simplify(G_LL_rot + (sp.I * qx_o / (2 * p_o)) * ((GLr_s - GTr_s) * sr_s - (GLi_s - GTi_s) * si_s)) != 0:
+        raise ValueError(f"O(q) RHS G_L^rot mismatch: {G_LL_rot}")
 
     # Exact 4x4 azimuth-averaged angular scattering matrix M(mu) (theta-independent)
     th_m, al_m = 0.73, 1.12
@@ -785,6 +903,7 @@ def run_verification(certs: dict[str, Any], check_manifest: bool = True) -> dict
     summary["thm1_poynting_avg_J0_J2"] = [str(avg0), str(avg2)]
     summary["thm1_enz_peak_bound_ok"] = True
     summary["thm1_bse_4block_alg_err"] = float(f"{max_bse_alg_err:.3e}")
+    summary["thm1_bse_fd_src_err"] = float(f"{max_bse_fd_err:.3e}")
     summary["thm1_M4x4_err"] = float(f"{M_err:.3e}")
     summary["thm1_bourret_ward_err"] = float(f"{bourret_ward_err:.3e}")
     summary["thm1_dilute_vrte_ok"] = True
@@ -1314,7 +1433,7 @@ def main() -> None:
     summary = res["summary"]
     print("=== PC-1233 VERIFICATION ===")
     print("THEOREM 1 (P+Q, BSE->V-RTE-L Bourret closure, 4D basis, Ward, irreducible Lyapunov): PASS")
-    print(f"  ff_cancel_ratio(r=100)={summary['thm1_ff_cancel_ratio_r100']:.3e}, bse_4block_err={summary['thm1_bse_4block_alg_err']:.3e}, M4x4_err={summary['thm1_M4x4_err']:.3e}, bourret_ward_err={summary['thm1_bourret_ward_err']:.3e}")
+    print(f"  ff_cancel_ratio(r=100)={summary['thm1_ff_cancel_ratio_r100']:.3e}, bse_4block_err={summary['thm1_bse_4block_alg_err']:.3e}, bse_fd_err={summary['thm1_bse_fd_src_err']:.3e}, M4x4_err={summary['thm1_M4x4_err']:.3e}, bourret_ward_err={summary['thm1_bourret_ward_err']:.3e}")
     print(f"  dilute_tl_ratio(n=1e-4)={summary['thm1_dilute_tl_ratio_1e4']:.3e}, lyapunov_energy_err={summary['thm1_lyapunov_energy_err']:.3e}, eq_ratio_err={summary['thm1_equipartition_ratio_err']:.3e}")
     print(f"  irr4_EL/ET={summary['thm1_irr4_EL_ET']} vs red4_counterexample(F_inf,EL/ET)={summary['thm1_red4_frozen_F_EL_ET']}")
     print("THEOREM 2 (UV cancel, C2>=0 for distinct GL/GT, vTS Eqs.89-91 floor, Arb roots): PASS")

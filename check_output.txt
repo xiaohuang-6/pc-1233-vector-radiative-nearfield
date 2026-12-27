@@ -1,7 +1,9 @@
 === PC-1233 VERIFICATION ===
-THEOREM 1 (P+Q, passivity, 4D basis, Ward, V-RTE-L Lyapunov): PASS
-  ff_cancel_ratio(r=100)=3.703e-05, lyapunov_energy_err=1.110e-16, eq_ratio_err=3.553e-15
-THEOREM 2 (UV cancel, universal C2>=0, c4 exact, Arb cubic roots): PASS
+THEOREM 1 (P+Q, BSE->V-RTE-L Bourret closure, 4D basis, Ward, irreducible Lyapunov): PASS
+  ff_cancel_ratio(r=100)=3.703e-05, bse_4block_err=3.553e-15, M4x4_err=3.331e-16, bourret_ward_err=2.220e-16
+  dilute_tl_ratio(n=1e-4)=2.116e-06, lyapunov_energy_err=1.110e-16, eq_ratio_err=3.553e-15
+  irr4_EL/ET=10.0 vs red4_counterexample(F_inf,EL/ET)=[20.045455, np.float64(230.000002)]
+THEOREM 2 (UV cancel, C2>=0 for distinct GL/GT, vTS Eqs.89-91 floor, Arb roots): PASS
   UV_cancel_max_rel=1.300e-16, 69pi/280=0.7741781896, mob_edges=[0.9772050238, 0.8660254038]
   min_lb(q=1, x=1/0.5/0.35)=[0.76394373, 1.90985932, 2.26322973], peak=[0.3535533906, 2.2635369684]
   eq99_cross_x=1.72617815, eq99_min=[3.65545329, 0.89869017]
@@ -10,8 +12,9 @@ THEOREM 2 (UV cancel, universal C2>=0, c4 exact, Arb cubic roots): PASS
   cubic[x2.0_q1.0] in [0.810042632989, 0.810042632989]
   cubic[x5.0_q1.0] in [0.873474757857, 0.873474757857]
   cubic[x1.0_q0.5] in [1.16301882654, 1.16301882654]
-THEOREM 3 (PY-SHS Baxter critical point, excl-vol FT, adhesive delta): PASS
-  Baxter (f_c, tau_c)=[0.1213203436, 0.0976310729], min_S_grid=0.06222672, excl_ft_err=3.746e-35
+THEOREM 3 (PY-SHS Baxter critical point, tD/12 contact + h_cont, excl-vol FT): PASS
+  Baxter (f_c, tau_c)=[0.1213203436, 0.0976310729], t*tau(0.14/0.2/dilute)=[0.939469, 1.048558, 0.999583], y_err=1.199e-14
+  S_MP/GG_err=1.332e-15, h_cont(0.5D,1.35D)=[-0.0, -0.06962], min_S_grid=0.06222672, excl_ft_err=3.746e-35
   excl_ft(pD=20)[xx,zz]=[0.00090609, -1.00181217], adh_ang_err=1.670e-52
 THEOREM 4 (Verbatim audit of 4 OA arXiv papers): PASS
   vTS Eq(93) printed vs exact 6/pi=[2.19, 1.909859], Markkanen carbon l/lam=0.7077
@@ -21,5 +24,5 @@ SECTION 5 (3D coupled-dipole Maxwell, M=48, 3 correlation ensembles): PASS
   poisson     : <Im Tr T_mm> full=-27.754551 (viol=0/288), ff=-14.010708 (viol=22/288), DOLS=0.740121
   hard_sphere : <Im Tr T_mm> full=-34.928472 (viol=0/288), ff=-13.25391 (viol=54/288), DOLS=0.931426
   sticky_pair : <Im Tr T_mm> full=-48.094069 (viol=0/288), ff=-10.449099 (viol=27/288), DOLS=1.282509
-SUMMARY_JSON {"sec5_2dip_min_eig_ff": -0.01620966, "sec5_2dip_min_eig_full": 0.00417472, "sec5_2dip_ward_err_ff": 0.842349, "sec5_2dip_ward_err_full": 3.139e-16, "sec5_hardsphere_im_tr_full": -34.928472, "sec5_isa_im_tr_Tmm": -28.274334, "sec5_passivity_viol_ff_total": 103, "sec5_passivity_viol_full_total": 0, "sec5_poisson_im_tr_full": -27.754551, "sec5_stickypair_im_tr_full": -48.094069, "thm1_enz_peak_bound_ok": true, "thm1_equipartition_ratio_err": 3.553e-15, "thm1_ff_cancel_ratio_r100": 3.703e-05, "thm1_gram_diag_ok": true, "thm1_lyapunov_energy_err": 1.11e-16, "thm1_lyapunov_monotone": true, "thm1_poynting_avg_J0_J2": ["1/3", "-1/3"], "thm1_pq_algebra_ok": true, "thm2_C2_universal_sos_ok": true, "thm2_c4_residue_exact_ok": true, "thm2_cubic_x05_q1": 4.3310885419595, "thm2_cubic_x1_q1": 1.18346493194084, "thm2_eq99_cross_x": 1.72617815, "thm2_eq99_min_x_val": [3.65545329, 0.89869017], "thm2_min_lb_peak_x_val": [0.3535533906, 2.2635369684], "thm2_min_lb_q1_x1_05_035": [0.76394373, 1.90985932, 2.26322973], "thm2_mob_edges_84_86": [0.9772050238, 0.8660254038], "thm2_uv_cancel_max_rel": 1.3e-16, "thm2_wl_coeff_69pi_280": 0.7741781896, "thm3_adh_angular_err": 1.67e-52, "thm3_adh_nearfield_ratio_kD02_04": 3.9992, "thm3_baxter_fc_tauc": [0.1213203436, 0.0976310729], "thm3_excl_ft_max_err": 3.746e-35, "thm3_excl_ft_pD20_xx_zz": [0.00090609, -1.00181217], "thm3_py_shs_min_S": 0.06222672, "thm4_markkanen_carbon_l_over_lam": 0.7077, "thm4_markkanen_eq6_inv_f_err": 0.00109, "thm4_vts_eq113_sign_flip_ok": true, "thm4_vts_eq93_printed_vs_exact": [2.19, 1.909859], "thm4_vynck_eq31_155_40_ok": true, "thm4_wz_eq24_div_err_u005": 8816325.5, "thm4_wz_eq24_fixed_err_u005": 0.000852, "thm4_wz_eq2_trace_mismatch_ok": true}
+SUMMARY_JSON {"sec5_2dip_min_eig_ff": -0.01620966, "sec5_2dip_min_eig_full": 0.00417472, "sec5_2dip_ward_err_ff": 0.842349, "sec5_2dip_ward_err_full": 3.139e-16, "sec5_hardsphere_im_tr_full": -34.928472, "sec5_isa_im_tr_Tmm": -28.274334, "sec5_passivity_viol_ff_total": 103, "sec5_passivity_viol_full_total": 0, "sec5_poisson_im_tr_full": -27.754551, "sec5_stickypair_im_tr_full": -48.094069, "thm1_M4x4_err": 3.331e-16, "thm1_bourret_ward_err": 2.22e-16, "thm1_bse_4block_alg_err": 3.553e-15, "thm1_dilute_tl_ratio_1e4": 2.116e-06, "thm1_dilute_vrte_ok": true, "thm1_enz_peak_bound_ok": true, "thm1_equipartition_ratio_err": 3.553e-15, "thm1_ff_cancel_ratio_r100": 3.703e-05, "thm1_gram_diag_ok": true, "thm1_irr4_EL_ET": 10.0, "thm1_lyapunov_energy_err": 1.11e-16, "thm1_lyapunov_monotone": true, "thm1_poynting_avg_J0_J2": ["1/3", "-1/3"], "thm1_pq_algebra_ok": true, "thm1_red4_frozen_F_EL_ET": [20.045455, 230.000002], "thm2_C2_universal_sos_ok": true, "thm2_c4_residue_exact_ok": true, "thm2_cubic_x05_q1": 4.3310885419595, "thm2_cubic_x1_q1": 1.18346493194084, "thm2_eq99_cross_x": 1.72617815, "thm2_eq99_min_x_val": [3.65545329, 0.89869017], "thm2_min_lb_peak_x_val": [0.3535533906, 2.2635369684], "thm2_min_lb_q1_x1_05_035": [0.76394373, 1.90985932, 2.26322973], "thm2_mob_edges_84_86": [0.9772050238, 0.8660254038], "thm2_uv_cancel_max_rel": 1.3e-16, "thm2_wl_coeff_69pi_280": 0.7741781896, "thm3_adh_angular_err": 1.67e-52, "thm3_adh_nearfield_ratio_kD02_04": 3.9992, "thm3_baxter_fc_tauc": [0.1213203436, 0.0976310729], "thm3_baxter_t_tau_f014_f02_dilute": [0.939469, 1.048558, 0.999583], "thm3_baxter_y_contact_err": 1.199e-14, "thm3_excl_ft_max_err": 3.746e-35, "thm3_excl_ft_pD20_xx_zz": [0.00090609, -1.00181217], "thm3_h_cont_05D_135D": [-0.0, -0.06962], "thm3_py_shs_min_S": 0.06222672, "thm3_s_mp_gg_max_err": 1.332e-15, "thm4_markkanen_carbon_l_over_lam": 0.7077, "thm4_markkanen_eq6_inv_f_err": 0.00109, "thm4_vts_eq113_sign_flip_ok": true, "thm4_vts_eq93_printed_vs_exact": [2.19, 1.909859], "thm4_vynck_eq31_155_40_ok": true, "thm4_wz_eq24_div_err_u005": 8816325.5, "thm4_wz_eq24_fixed_err_u005": 0.000852, "thm4_wz_eq2_trace_mismatch_ok": true}
 PASS PC-1233 VERIFICATION

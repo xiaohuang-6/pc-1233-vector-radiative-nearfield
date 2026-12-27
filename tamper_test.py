@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""16/16 adversarial tamper suite for PC-1233 verifier and manifest.
+"""19/19 adversarial tamper suite for PC-1233 verifier and manifest.
 
 Each test mutates a single certificate, physical passivity/stability assumption,
 or manifest digest and asserts BOTH failure AND an exact expected error substring.
@@ -144,7 +144,34 @@ def main() -> None:
             raise ValueError("Manifest SHA-256 mismatch for missing manifest")
     expect_err("16_manifest_sha256", t16, "Manifest SHA-256 mismatch")
 
-    print("TAMPER_TESTS_REJECTED=16/16")
+    # 17. Reducible T-L transition kernel (only T1<->L1 coupled) must be rejected for equipartition
+    def t17():
+        import numpy as np
+        rho = np.array([1.0, 1.0, 10.0, 10.0])
+        W_red = np.zeros((4, 4))
+        W_red[0, 2] = W_red[2, 0] = 0.3
+        n0 = np.array([1.0, 0.0, 0.0, 2.0])
+        V.verify_irreducible_lyapunov(rho, W_red, n0, require_irreducible=True)
+    expect_err("17_reducible_kernel_equipartition", t17, "Transition kernel W is reducible")
+
+    # 18. Dilute contact weight 1/(12*tau) at finite density f=0.2, tau=0.3 must be rejected
+    def t18():
+        V.check_baxter_contact_weight(0.2, 0.3, 1.0 / (12.0 * 0.3))
+    expect_err("18_dilute_baxter_weight_at_finite_f", t18, "finite-density Baxter contact weight is t*D/12")
+
+    # 19. Corrupted Bourret extinction rate violating the SCB Ward identity must be rejected
+    def t19():
+        import numpy as np
+        hats = np.array([[0.0, 0.0, 1.0], [1.0, 0.0, 0.0]])
+        Bmat = np.array([[0.2, 0.1], [0.1, 0.2]])
+        rhoT = np.array([1.0, 1.0])
+        rhoL = np.array([0.5, 0.5])
+        GamT = np.array([9.99, 9.99])
+        GamL = np.array([0.0, 0.0])
+        V.check_bourret_ward(Bmat, rhoT, rhoL, hats, GamT, GamL)
+    expect_err("19_bourret_ward_violation", t19, "Bourret Ward identity violated")
+
+    print("TAMPER_TESTS_REJECTED=19/19")
 
 
 if __name__ == "__main__":
